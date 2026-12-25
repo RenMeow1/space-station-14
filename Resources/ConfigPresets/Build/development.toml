@@ -20,6 +20,9 @@ generator_enabled = false
 [movement]
 mob_pushing = true
 
+[atmos]
+item_decompression = true
+
 [physics]
 # Makes mapping annoying
 grid_splitting = false

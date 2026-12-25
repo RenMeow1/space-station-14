@@ -1,6 +1,7 @@
 using Content.Server._Starlight.Atmos.EntitySystems;
 using Content.Shared.Atmos;
 using Content.Shared.Atmos.Components;
+using Content.Shared.Item;
 using Content.Shared.Mobs.Components;
 using Content.Shared.Physics;
 using Robust.Shared.Audio;
@@ -25,6 +26,9 @@ namespace Content.Server.Atmos.EntitySystems
 
         [ViewVariables(VVAccess.ReadWrite)]
         public SoundSpecifier? SpaceWindSound { get; private set; } = new SoundCollectionSpecifier(DefaultSpaceWindSounds, AudioParams.Default.WithVariation(0.125f));
+
+        [Dependency] private EntityQuery<ItemComponent> _windItems = default!;
+        [Dependency] private EntityQuery<MobStateComponent> _windMobs = default!;
 
         private readonly HashSet<Entity<MovedByPressureComponent>> _activePressures = new(8);
 
@@ -128,15 +132,23 @@ namespace Content.Server.Atmos.EntitySystems
             if (_spaceWindSoundCooldown++ > SpaceWindSoundCooldownCycles)
                 _spaceWindSoundCooldown = 0;
 
-            // No atmos yeets, return early.
-            if (!SpaceWind)
+            // Capture the original outlet before the legacy space wind code smooths its target.
+            // Monstermos reports transferred moles here, including flow from upstream tiles.
+            var outlet = tile.PressureSpecificTarget;
+            var venting = _itemDecompression && MonstermosEqualization && MonstermosDepressurization &&
+                          outlet is { Space: true } && !tile.Space &&
+                          tile.PressureDirection != AtmosDirection.Invalid;
+            var pushItems = venting && tile.MonstermosInfo.BreachPressureScale > 0f &&
+                            tile.PressureDifference > _itemMinFlow &&
+                            _itemStrength > 0f && _itemMaxSpeed > 0f && float.IsFinite(_itemMaxSpeed);
+            if (!SpaceWind && !pushItems)
                 return;
 
             // Used by ExperiencePressureDifference to correct push/throw directions from tile-relative to physics world.
-            var gridWorldRotation = XformSystem.GetWorldRotation(gridAtmosphere);
+            var gridWorldRotation = SpaceWind ? XformSystem.GetWorldRotation(gridAtmosphere) : Angle.Zero;
 
             // If we're using monstermos, smooth out the yeet direction to follow the flow
-            if (MonstermosEqualization)
+            if (SpaceWind && MonstermosEqualization)
             {
                 // We step through tiles according to the pressure direction on the current tile.
                 // The goal is to get a general direction of the airflow in the area.
@@ -155,25 +167,49 @@ namespace Content.Server.Atmos.EntitySystems
             }
 
             _entSet.Clear();
-            _lookup.GetLocalEntitiesIntersecting(tile.GridIndex, tile.GridIndices, _entSet, 0f);
+            // Sleeping items can live in the sundries tree. An approximate query is sufficient
+            // for items because we check their centre tile below.
+            var flags = SpaceWind ? LookupFlags.Uncontained :
+                LookupFlags.Dynamic | LookupFlags.Sundries | LookupFlags.Approximate | LookupFlags.Sensors;
+            _lookup.GetLocalEntitiesIntersecting(tile.GridIndex, tile.GridIndices, _entSet, 0f, flags);
+            var wind = pushItems ? RecordItemFlow(tile, outlet!.GridIndices) : null;
 
             foreach (var entity in _entSet)
             {
-                // Ideally containers would have their own EntityQuery internally or something given recursively it may need to slam GetComp<T> anyway.
-                // Also, don't care about static bodies (but also due to collisionwakestate can't query dynamic directly atm).
-                if (!bodies.TryGetComponent(entity, out var body) ||
-                    !pressureQuery.TryGetComponent(entity, out var pressure) ||
-                    !pressure.Enabled)
+                // The continuous path owns mob motion during a vent, even if
+                // legacy space wind is also enabled. Ordinary pressure stays unchanged.
+                if (venting && _windMobs.HasComp(entity))
+                {
+                    if (wind != null && xforms.TryGetComponent(entity, out var mobTransform) &&
+                        mobTransform.ParentUid == tile.GridIndex &&
+                        XformSystem.GetGridOrMapTilePosition(entity, mobTransform) == tile.GridIndices)
+                        wind.Mobs.Add(entity);
+                    continue;
+                }
+
+                if (!pressureQuery.TryGetComponent(entity, out var pressure) || !pressure.Enabled ||
+                    pressure.LastHighPressureMovementAirCycle >= gridAtmosphere.Comp.UpdateCounter ||
+                    !bodies.TryGetComponent(entity, out var body))
                     continue;
 
-                if (_containers.IsEntityInContainer(entity, metas.GetComponent(entity))) continue;
+                if (venting && _windItems.HasComp(entity))
+                {
+                    if (wind != null && body.BodyType == BodyType.Dynamic && body.Mass > 0f &&
+                        xforms.TryGetComponent(entity, out var transform) && !transform.Anchored &&
+                        transform.ParentUid == tile.GridIndex && XformSystem.GetGridOrMapTilePosition(entity, transform) == tile.GridIndices &&
+                        !_containers.IsEntityInContainer(entity, metas.GetComponent(entity)))
+                    {
+                        wind.Items.Add((entity, body, transform, pressure, metas.GetComponent(entity)));
+                        pressure.LastHighPressureMovementAirCycle = gridAtmosphere.Comp.UpdateCounter;
+                    }
+                    continue;
+                }
 
-                var pressureMovements = EnsureComp<MovedByPressureComponent>(entity);
-                if (pressure.LastHighPressureMovementAirCycle < gridAtmosphere.Comp.UpdateCounter)
+                if (SpaceWind && !_containers.IsEntityInContainer(entity, metas.GetComponent(entity)))
                 {
                     // tl;dr YEET
                     ExperiencePressureDifference(
-                        (entity, pressureMovements),
+                        (entity, pressure),
                         gridAtmosphere.Comp.UpdateCounter,
                         tile.PressureDifference,
                         tile.PressureDirection, 0,

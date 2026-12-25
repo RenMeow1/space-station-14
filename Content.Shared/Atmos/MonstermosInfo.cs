@@ -5,6 +5,9 @@
 /// </summary>
 public struct MonstermosInfo
 {
+    /// <summary>Pressure multiplier for wind, sampled before the venting pass transfers gas.</summary>
+    public float BreachPressureScale;
+
     /// <summary>
     /// The last cycle this tile was processed for monstermos calculations.
     /// Used to determine if Monstermos has already processed this tile in the

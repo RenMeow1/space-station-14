@@ -370,6 +370,13 @@ namespace Content.Server.Atmos.EntitySystems
             Array.Clear(_equalizeQueue, 0, Atmospherics.MonstermosTileLimit);
         }
 
+        internal static float BreachWindPressureScale(float pressureKPa)
+        {
+            const float cutoff = 10f;
+            const float fullPressure = 0.75f * Atmospherics.OneAtmosphere;
+            return Math.Clamp((pressureKPa - cutoff) / (fullPressure - cutoff), 0f, 1f);
+        }
+
         private void ExplosivelyDepressurize(
             Entity<GridAtmosphereComponent, GasTileOverlayComponent, MapGridComponent, TransformComponent> ent,
             TileAtmosphere tile,
@@ -382,6 +389,8 @@ namespace Content.Server.Atmos.EntitySystems
             const int limit = Atmospherics.MonstermosHardTileLimit;
 
             var totalMolesRemoved = 0f;
+            var pressureSum = 0f;
+            var pressureTiles = 0;
             var (owner, gridAtmosphere, visuals, mapGrid, _) = ent;
             var queueCycle = ++gridAtmosphere.EqualizationQueueCycleControl;
 
@@ -400,6 +409,13 @@ namespace Content.Server.Atmos.EntitySystems
                 // Tiles in the _depressurizeTiles array cannot have null air.
                 if (!otherTile.Space)
                 {
+                    // Sample the venting region before any transfers. The broken
+                    // window tile itself can start empty even in a full room.
+                    if (_itemDecompression)
+                    {
+                        pressureSum += otherTile.Air!.Pressure;
+                        pressureTiles++;
+                    }
                     for (var j = 0; j < Atmospherics.Directions; j++)
                     {
                         var otherTile2 = otherTile.AdjacentTiles[j];
@@ -481,6 +497,9 @@ namespace Content.Server.Atmos.EntitySystems
                 }
             }
 
+            // Only wind stops at low pressure. Gas still vents normally.
+            var pressureScale = pressureTiles > 0 ? BreachWindPressureScale(pressureSum / pressureTiles) : 0f;
+
             // Moving towards the breach from the edges of the flood filled region
             for (var i = progressionCount - 1; i >= 0; i--)
             {
@@ -515,6 +534,7 @@ namespace Content.Server.Atmos.EntitySystems
                 totalMolesRemoved += sum;
                 otherTile.MonstermosInfo.CurrentTransferAmount += sum;
                 otherTile2.MonstermosInfo.CurrentTransferAmount += otherTile.MonstermosInfo.CurrentTransferAmount;
+                otherTile.MonstermosInfo.BreachPressureScale = pressureScale;
                 otherTile.PressureDifference = otherTile.MonstermosInfo.CurrentTransferAmount;
                 otherTile.PressureDirection = otherTile.MonstermosInfo.CurrentTransferDirection;
 

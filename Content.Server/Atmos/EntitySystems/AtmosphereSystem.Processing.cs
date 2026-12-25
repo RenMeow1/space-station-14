@@ -390,7 +390,17 @@ namespace Content.Server.Atmos.EntitySystems
         {
             var atmosphere = ent.Comp;
             if (!atmosphere.ProcessingPaused)
+            {
+                // Replace the previous flow sample even when the breach has been sealed.
+                if (_itemWinds.TryGetValue(ent.Owner, out var wind))
+                {
+                    wind.Tiles.Clear();
+                    wind.Items.Clear();
+                    wind.Mobs.Clear();
+                    wind.WakePhase = 0;
+                }
                 QueueRunTiles(atmosphere.CurrentRunTiles, atmosphere.HighPressureDelta);
+            }
 
             // Note: This is still processed even if space wind is turned off since this handles playing the sounds.
 

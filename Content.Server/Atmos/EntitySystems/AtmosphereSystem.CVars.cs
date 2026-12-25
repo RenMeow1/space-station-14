@@ -1,3 +1,4 @@
+using Content.Shared._Starlight.CCVar;
 using Content.Shared.CCVar;
 using Robust.Shared.Configuration;
 
@@ -6,6 +7,11 @@ namespace Content.Server.Atmos.EntitySystems
     public sealed partial class AtmosphereSystem
     {
         [Dependency] private IConfigurationManager _cfg = default!;
+
+        private bool _itemDecompression;
+        private float _itemMinFlow;
+        private float _itemStrength;
+        private float _itemMaxSpeed;
 
         public bool SpaceWind { get; private set; }
         public float SpaceWindPressureForceDivisorThrow { get; private set; }
@@ -38,6 +44,10 @@ namespace Content.Server.Atmos.EntitySystems
 
         private void InitializeCVars()
         {
+            Subs.CVar(_cfg, StarlightCCVars.ItemDecompression, value => _itemDecompression = value, true);
+            Subs.CVar(_cfg, StarlightCCVars.ItemDecompressionMinFlow, value => _itemMinFlow = MathF.Max(0f, value), true);
+            Subs.CVar(_cfg, StarlightCCVars.ItemDecompressionStrength, value => _itemStrength = value, true);
+            Subs.CVar(_cfg, StarlightCCVars.ItemDecompressionMaxSpeed, value => _itemMaxSpeed = value, true);
             Subs.CVar(_cfg, CCVars.SpaceWind, value => SpaceWind = value, true);
             Subs.CVar(_cfg, CCVars.SpaceWindPressureForceDivisorThrow, value => SpaceWindPressureForceDivisorThrow = value, true);
             Subs.CVar(_cfg, CCVars.SpaceWindPressureForceDivisorPush, value => SpaceWindPressureForceDivisorPush = value, true);
