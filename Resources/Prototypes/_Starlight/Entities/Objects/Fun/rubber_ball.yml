@@ -1,0 +1,40 @@
+- type: entity
+  parent: BaseItem
+  id: RubberBall
+  name: bouncy rubber ball
+  suffix: Physics test
+  description: A springy little ball that ricochets off walls and slides past other balls.
+  components:
+  - type: Sprite
+    sprite: _Starlight/Objects/Consumable/Food/gumball.rsi
+    scale: 2, 2
+    layers:
+    - state: gumball
+      map: [ "ball" ]
+  - type: RandomSprite
+    available:
+    - ball:
+        gumball: Rainbow
+  - type: Item
+    size: Tiny
+  - type: Fixtures
+    fixtures:
+      fix1:
+        shape: !type:PhysShapeCircle
+          radius: 0.32
+        density: 8
+        # Keep the layer empty so overlapping test piles don't collide with themselves.
+        mask:
+        - ItemMask
+        restitution: 0.995
+        friction: 0.01
+  # At 60 Hz physics, travel less than one radius per step to avoid wall seams.
+  - type: GravityGunLaunchLimit
+    maxSpeed: 18
+  - type: TileFrictionModifier
+    modifier: 0.005
+  # Avoid spawning thousands of audio entities when a volley hits a wall.
+  - type: EmitSoundOnCollide
+    sound: null
+  - type: EmitSoundOnLand
+    sound: /Audio/Effects/Footsteps/bounce.ogg

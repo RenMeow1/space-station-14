@@ -504,6 +504,41 @@
             False: { visible: false }
 
 - type: entity
+  name: gravity ball gun
+  parent: BaseItem
+  id: WeaponGravityBallGunAdmin
+  suffix: Admeme
+  description: Right-click to grab up to 5000 loose items or drop the ball. Aim with the cursor. Left-click to launch the ball or punt a single loose item.
+  components:
+    - type: Item
+      size: Normal
+    - type: GravityBallGun
+    - type: Sprite
+      sprite: Objects/Weapons/Guns/Launchers/force_gun.rsi
+      layers:
+        - state: base
+        - state: base-unshaded
+          map: [ "unshaded" ]
+          shader: unshaded
+          visible: false
+    - type: ToggleableVisuals
+      spriteLayer: unshaded
+      inhandVisuals:
+        left:
+          - state: inhand-left-unshaded
+            shader: unshaded
+        right:
+          - state: inhand-right-unshaded
+            shader: unshaded
+    - type: Appearance
+    - type: GenericVisualizer
+      visuals:
+        enum.TetherVisualsStatus.Key:
+          unshaded:
+            True: { visible: true }
+            False: { visible: false }
+
+- type: entity
   name: meteor launcher
   parent: WeaponLauncherMultipleRocket
   id: WeaponLauncherAdmemeMeteorLarge
